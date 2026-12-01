@@ -3,7 +3,27 @@ from ollama import chat
 from calculator import add, multiply
 from web_tools import web_search
 from web_reader import read_webpage
+from urllib.parse import urlparse, parse_qsl, urlencode, urlunparse
 
+def normalize_url(url):
+    parsed = urlparse(url)
+
+    query = [
+        (key, value)
+        for key, value in parse_qsl(parsed.query)
+        if not key.lower().startswith("utm_")
+    ]
+
+    normalized = urlunparse((
+        parsed.scheme,
+        parsed.netloc,
+        parsed.path,
+        parsed.params,
+        urlencode(query),
+        ""
+    ))
+
+    return normalized
 
 # Define available tools
 tools = [
@@ -156,14 +176,23 @@ while response.message.tool_calls:#Check whether Llama has requested a tool.
 
         if tool_call.function.name == "web_search":
             sources_read=0
+            seen_urls = set()
             for search_result in result:
                 if sources_read == 3:
                     break
                 article_url=search_result.get("href")
+
+                if not article_url:#This prevents your program from trying to read a webpage without a URL.
+                    continue
+                normalized_url = normalize_url(article_url)
+                if normalized_url in seen_urls:#checks whether Python has encountered this URL before.
+                    continue#If it doesn't exist, Python continues executing the code.
+                seen_urls.add(normalized_url)#keeps a record so in future it can be skipped
+
+
                 article_title=search_result.get("title","untitled source")#"Untitled source", is a default value.If DDGS doesn't provide a title, Python uses that default instead.
 
-                if not article_url:
-                    continue
+               
                 print("\nReading webpage:", article_title)
                 print("URL:", article_url)
 #Without error handling, a failure on Source 2 could stop the entire program.
@@ -212,7 +241,7 @@ while response.message.tool_calls:#Check whether Llama has requested a tool.
 if not search_failed:
     answer = response.message.content
 
-    cient_ids=set(re.findall(r"\[(d+)]",answer)) #extract ids from llama's answer 
+    cited_ids=set(re.findall(r"\[(\d+)\]",answer)) #extract ids from llama's answer 
     cited_ids={int(i) for i in cited_ids}#converting those id's into integer
 
     available_ids={source["id"] for source in sources}#ids which python provides
