@@ -55,21 +55,9 @@ def is_relevant_result(search_result, query):
         if word in text
     )
 
-    return matching_words >= 1
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+    required_matches=min(2,len(query_words))
+    return matching_words >= required_matches
+    #requires 2 matching words for queries with2 or more words but only 1 for a single word query
 
 
 
