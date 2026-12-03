@@ -25,6 +25,54 @@ def normalize_url(url):
 
     return normalized
 
+def is_valid_url(url):
+    blocked_extensions = (#blocked_extensions stores file extensions we don't want to read as webpages.
+        ".pdf",
+        ".jpg",
+        ".jpeg",
+        ".png",
+        ".zip",
+        ".doc",
+        ".docx"
+    )
+
+    if url.lower().endswith(blocked_extensions):
+        return False #tells Python the URL is unsuitable.
+
+    return True #tells Python the URL is suitable.
+
+
+def is_relevant_result(search_result, query):
+    title = search_result.get("title", "").lower()
+    snippet = search_result.get("body", "").lower()
+
+    query_words = query.lower().split()
+
+    text = title + " " + snippet
+
+    matching_words = sum(
+        1 for word in query_words
+        if word in text
+    )
+
+    return matching_words >= 1
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 # Define available tools
 tools = [
     {
@@ -184,6 +232,14 @@ while response.message.tool_calls:#Check whether Llama has requested a tool.
 
                 if not article_url:#This prevents your program from trying to read a webpage without a URL.
                     continue
+                
+                if not is_valid_url(article_url):#Checks whether it ends with a blocked file extension.
+                    continue
+
+                if not is_relevant_result(search_result, user_query):
+                    print("Skipping irrelevant result:", search_result.get("title"))
+                    continue
+
                 normalized_url = normalize_url(article_url)
                 if normalized_url in seen_urls:#checks whether Python has encountered this URL before.
                     continue#If it doesn't exist, Python continues executing the code.
