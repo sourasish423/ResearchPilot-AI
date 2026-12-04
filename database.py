@@ -27,3 +27,29 @@ def save_research(question, answer):
 
     connection.commit()
     connection.close()
+
+def get_research():
+    connection=sqlite3.connect("researchpilot.db")
+    cursor=connection.cursor()
+
+    cursor.execute("SELECT * FROM research")
+
+    records=cursor.fetchall()
+    connection.close()
+
+    return records
+    
+# Connect to your database.
+# Execute a SELECT query.
+# Retrieve all saved research records.
+# Close the connection.
+# Return the records to your Python program.
+
+def clear_research():
+    connection = sqlite3.connect("researchpilot.db")
+    cursor = connection.cursor()
+
+    cursor.execute("DELETE FROM research")
+
+    connection.commit()
+    connection.close()

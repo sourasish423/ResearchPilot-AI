@@ -4,6 +4,7 @@ from calculator import add, multiply
 from web_tools import web_search
 from web_reader import read_webpage
 from urllib.parse import urlparse, parse_qsl, urlencode, urlunparse
+from database import save_research, get_research
 
 def normalize_url(url):
     parsed = urlparse(url)
@@ -284,6 +285,7 @@ while response.message.tool_calls:#Check whether Llama has requested a tool.
 
 if not search_failed:
     answer = response.message.content
+    save_research(user_query, answer)
 
     cited_ids=set(re.findall(r"\[(\d+)\]",answer)) #extract ids from llama's answer 
     cited_ids={int(i) for i in cited_ids}#converting those id's into integer
