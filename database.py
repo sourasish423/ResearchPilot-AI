@@ -53,3 +53,18 @@ def clear_research():
 
     connection.commit()
     connection.close()
+
+def search_research(keyword):
+    connection = sqlite3.connect("researchpilot.db")
+    cursor = connection.cursor()
+
+    cursor.execute(
+        "SELECT * FROM research WHERE question LIKE ?",#the ? is a placeholder for the keyword
+        (f"%{keyword}%",)
+    )
+
+    results = cursor.fetchall()
+
+    connection.close()
+
+    return results

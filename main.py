@@ -4,7 +4,7 @@ from calculator import add, multiply
 from web_tools import web_search
 from web_reader import read_webpage
 from urllib.parse import urlparse, parse_qsl, urlencode, urlunparse
-from database import save_research, get_research
+from database import save_research, get_research,search_research
 
 def normalize_url(url):
     parsed = urlparse(url)
@@ -116,7 +116,27 @@ tools = [
         
 
 ]
-user_query = input("What would you like to research? ")
+print("1.New Research")
+print("2.Search Previous Searches")
+choice=input("Choose an option")
+
+if choice=="2":
+    keyword=input("Enter a keyword to search your history")
+
+    results=search_research(keyword)
+
+    for record in results:
+        print("\nResearchID: ", record[0])
+        print("Question: ", record[1])
+        print("Answer: ", record[2])
+    
+    if not results:
+        print("No previous research found.")
+
+    exit()
+
+else:
+    user_query = input("What would you like to research? ")
 
 messages = [
     {
@@ -285,7 +305,7 @@ while response.message.tool_calls:#Check whether Llama has requested a tool.
 
 if not search_failed:
     answer = response.message.content
-    save_research(user_query, answer)
+    save_research(user_query, answer)#python will save the research question and the answer also
 
     cited_ids=set(re.findall(r"\[(\d+)\]",answer)) #extract ids from llama's answer 
     cited_ids={int(i) for i in cited_ids}#converting those id's into integer

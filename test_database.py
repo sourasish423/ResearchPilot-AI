@@ -1,9 +1,6 @@
-from database import get_research
+from database import search_research
 
-history = get_research()
+results = search_research("machine learning")
 
-for record in history:
+for record in results:
     print(record)
-
-if not history:
-    print("Research history is empty!")
