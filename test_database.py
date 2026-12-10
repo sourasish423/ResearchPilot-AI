@@ -1,6 +1,10 @@
-from database import search_research
+from database import initialize_database, get_research
 
-results = search_research("machine learning")
+initialize_database()
 
-for record in results:
+print("Database initialized successfully!")
+
+history = get_research()
+
+for record in history:
     print(record)

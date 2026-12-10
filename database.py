@@ -1,16 +1,19 @@
 import sqlite3
 
-connection=sqlite3.connect("researchpilot.db")
+def initialize_database():
+    connection = sqlite3.connect("researchpilot.db")
+    cursor = connection.cursor()
 
-cursor = connection.cursor()
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS research (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            question TEXT NOT NULL,
+            answer TEXT NOT NULL
+        )
+    """)
 
-cursor.execute("""
-    CREATE TABLE IF NOT EXISTS research ( 
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        question TEXT NOT NULL,
-        answer TEXT NOT NULL
-    )
-""")
+    connection.commit()#commit the transaction
+    connection.close()#closed the transaction
 #creates a table
 #stores id value and automatic increment the next ID
 #Stores question and doesnt allow null values

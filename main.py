@@ -4,7 +4,9 @@ from calculator import add, multiply
 from web_tools import web_search
 from web_reader import read_webpage
 from urllib.parse import urlparse, parse_qsl, urlencode, urlunparse
-from database import save_research, get_research,search_research
+from database import initialize_database,save_research, get_research,search_research
+
+initialize_database()
 
 def normalize_url(url):
     parsed = urlparse(url)
@@ -116,194 +118,179 @@ tools = [
         
 
 ]
-print("1.New Research")
-print("2.Search Previous Searches")
-choice=input("Choose an option")
 
-if choice=="2":
-    keyword=input("Enter a keyword to search your history")
+def run_research(user_query):
+    messages = [
+        {
 
-    results=search_research(keyword)
-
-    for record in results:
-        print("\nResearchID: ", record[0])
-        print("Question: ", record[1])
-        print("Answer: ", record[2])
-    
-    if not results:
-        print("No previous research found.")
-
-    exit()
-
-else:
-    user_query = input("What would you like to research? ")
-
-messages = [
-    {
-
-        "role": "system",
-        "content": (
-            "You are an evidence-based research assistant. "
-            "Answer ONLY using information explicitly stated in the "
-            "retrieved webpage content provided in this conversation. "
-            "Treat retrieved webpage content as your only factual evidence. "
-            "Do not use your pre-trained knowledge to fill in missing facts. "
-            "If the retrieved sources do not contain the answer, say "
-            "'The retrieved sources do not provide this information.' "
-            "Every factual claim must include an inline citation using "
-            "the source IDs, such as [1] or [2]. "
-            "Only cite source IDs that were actually provided. "
-            "Do not invent facts or citations. "
-            "If sources conflict, explain the conflict. "
-            "Do not generate a Sources list or URLs; Python will attach them."
-        )
-    },
-    {
-        "role": "user",
-        "content": user_query
-    }
-]
-
-response = chat(
-    model="llama3.2",
-    messages=messages,
-    tools=tools
-)
-
-
-available_tools={
-    "add":add,
-    "multiply":multiply,
-    "web_search": web_search,
-    
-
-}
-
-
-def execute_tool(tool_call):
-    function_name = tool_call.function.name #getting the function name from llm which it wants to execute
-    
-     # Validate function name
-    if function_name not in available_tools:
-        raise ValueError(
-            f"Unknown tool: {function_name}"
-        )
-    
-    arguments = tool_call.function.arguments #getting the arguments which needs to be passed to python for execution
-    function = available_tools[function_name]#getting the fn name
-    if function_name in ["add", "multiply"]:
-        arguments = {
-        key: int(value) if isinstance(value, str) else value
-        for key, value in arguments.items()
+            "role": "system",
+            "content": (
+                "You are an evidence-based research assistant. "
+                "Answer ONLY using information explicitly stated in the "
+                "retrieved webpage content provided in this conversation. "
+                "Treat retrieved webpage content as your only factual evidence. "
+                "Do not use your pre-trained knowledge to fill in missing facts. "
+                "If the retrieved sources do not contain the answer, say "
+                "'The retrieved sources do not provide this information.' "
+                "Every factual claim must include an inline citation using "
+                "the source IDs, such as [1] or [2]. "
+                "Only cite source IDs that were actually provided. "
+                "Do not invent facts or citations. "
+                "If sources conflict, explain the conflict. "
+                "Do not generate a Sources list or URLs; Python will attach them."
+            )
+        },
+        {
+            "role": "user",
+            "content": user_query
         }
-    
-    
-    result = function(**arguments)
+    ]
 
-    return result
-    
-
-
-#execute each requested tool
-sources = []
-search_failed = False
-while response.message.tool_calls:#Check whether Llama has requested a tool.
-
-    messages.append(response.message)
-
-    for tool_call in response.message.tool_calls:
-
-        print("Tool requested:", tool_call.function.name)
-        print("Arguments:", tool_call.function.arguments)
-
-        result = execute_tool(tool_call)
-        print("Actual search result:", result)
-        
-        if tool_call.function.name == "web_search":
-            if not result or "error" in result[0]:
-                print("No search results found. Please try another query.")
-                search_failed = True
-                break
-
-        messages.append({
-            "role": "tool",
-            "tool_name": tool_call.function.name,
-            "content": str(result)
-        })
-
-        if tool_call.function.name == "web_search":
-            sources_read=0
-            seen_urls = set()
-            for search_result in result:
-                if sources_read == 3:
-                    break
-                article_url=search_result.get("href")
-
-                if not article_url:#This prevents your program from trying to read a webpage without a URL.
-                    continue
-                
-                if not is_valid_url(article_url):#Checks whether it ends with a blocked file extension.
-                    continue
-
-                if not is_relevant_result(search_result, user_query):
-                    print("Skipping irrelevant result:", search_result.get("title"))
-                    continue
-
-                normalized_url = normalize_url(article_url)
-                if normalized_url in seen_urls:#checks whether Python has encountered this URL before.
-                    continue#If it doesn't exist, Python continues executing the code.
-                seen_urls.add(normalized_url)#keeps a record so in future it can be skipped
-
-
-                article_title=search_result.get("title","untitled source")#"Untitled source", is a default value.If DDGS doesn't provide a title, Python uses that default instead.
-
-               
-                print("\nReading webpage:", article_title)
-                print("URL:", article_url)
-#Without error handling, a failure on Source 2 could stop the entire program.
-                try:
-                    page_content=read_webpage(article_url)
-                
-                except Exception as e:
-                    print(f"Unable to read webpage: {e}")
-                    continue
-
-                if not page_content.strip():
-                    print("No readable content. Skipping this source.")
-                    continue #his prevents empty webpage content from being treated as useful research evidence.
-                
-                source_id = len(sources) + 1#If one source has already been stored, the next ID becomes 2.
-                messages.append({
-                     "role": "tool",
-                     "tool_name": "read_webpage",
-                     "content": (
-                        f"Source ID: [{source_id}]\n"
-                        f"Source: {article_title}\n"
-                        f"URL: {article_url}\n\n"
-                        f"{page_content}"
-                        )
-                    })
-                                                      
-                sources_read += 1
-
-                sources.append({
-                    "id": source_id,
-                    "title": article_title,
-                    "url": article_url
-                })
-                            
-
-    if search_failed:
-        break
-
-            
     response = chat(
-    model="llama3.2",
-    messages=messages,
-    tools=tools
+        model="llama3.2",
+        messages=messages,
+        tools=tools
     )
 
-if not search_failed:
+
+    available_tools={
+        "add":add,
+        "multiply":multiply,
+        "web_search": web_search,
+        
+
+    }
+
+
+    def execute_tool(tool_call):
+        function_name = tool_call.function.name #getting the function name from llm which it wants to execute
+        
+        # Validate function name
+        if function_name not in available_tools:
+            raise ValueError(
+                f"Unknown tool: {function_name}"
+            )
+        
+        arguments = tool_call.function.arguments #getting the arguments which needs to be passed to python for execution
+        function = available_tools[function_name]#getting the fn name
+        if function_name in ["add", "multiply"]:
+            arguments = {
+            key: int(value) if isinstance(value, str) else value
+            for key, value in arguments.items()
+            }
+        
+        
+        result = function(**arguments)
+
+        return result
+        
+
+
+    #execute each requested tool
+    sources = []
+    search_failed = False
+    while response.message.tool_calls:#Check whether Llama has requested a tool.
+
+        messages.append(response.message)
+
+        for tool_call in response.message.tool_calls:
+
+            print("Tool requested:", tool_call.function.name)
+            print("Arguments:", tool_call.function.arguments)
+
+            result = execute_tool(tool_call)
+            print("Actual search result:", result)
+            
+            if tool_call.function.name == "web_search":
+                if not result or "error" in result[0]:
+                    print("No search results found. Please try another query.")
+                    search_failed = True
+                    break
+
+            messages.append({
+                "role": "tool",
+                "tool_name": tool_call.function.name,
+                "content": str(result)
+            })
+
+            if tool_call.function.name == "web_search":
+                sources_read=0
+                seen_urls = set()
+                for search_result in result:
+                    if sources_read == 3:
+                        break
+                    article_url=search_result.get("href")
+
+                    if not article_url:#This prevents your program from trying to read a webpage without a URL.
+                        continue
+                    
+                    if not is_valid_url(article_url):#Checks whether it ends with a blocked file extension.
+                        continue
+
+                    if not is_relevant_result(search_result, user_query):
+                        print("Skipping irrelevant result:", search_result.get("title"))
+                        continue
+
+                    normalized_url = normalize_url(article_url)
+                    if normalized_url in seen_urls:#checks whether Python has encountered this URL before.
+                        continue#If it doesn't exist, Python continues executing the code.
+                    seen_urls.add(normalized_url)#keeps a record so in future it can be skipped
+
+
+                    article_title=search_result.get("title","untitled source")#"Untitled source", is a default value.If DDGS doesn't provide a title, Python uses that default instead.
+
+                
+                    print("\nReading webpage:", article_title)
+                    print("URL:", article_url)
+    #Without error handling, a failure on Source 2 could stop the entire program.
+                    try:
+                        page_content=read_webpage(article_url)
+                    
+                    except Exception as e:
+                        print(f"Unable to read webpage: {e}")
+                        continue
+
+                    if not page_content.strip():
+                        print("No readable content. Skipping this source.")
+                        continue #his prevents empty webpage content from being treated as useful research evidence.
+                    
+                    source_id = len(sources) + 1#If one source has already been stored, the next ID becomes 2.
+                    messages.append({
+                        "role": "tool",
+                        "tool_name": "read_webpage",
+                        "content": (
+                            f"Source ID: [{source_id}]\n"
+                            f"Source: {article_title}\n"
+                            f"URL: {article_url}\n\n"
+                            f"{page_content}"
+                            )
+                        })
+                                                        
+                    sources_read += 1
+
+                    sources.append({
+                        "id": source_id,
+                        "title": article_title,
+                        "url": article_url
+                    })
+                                
+
+        if search_failed:
+            break
+
+                
+        response = chat(
+        model="llama3.2",
+        messages=messages,
+        tools=tools
+        )
+
+    if search_failed:
+
+        return{
+            "answer":None,
+            "sources":sources
+        }
     answer = response.message.content
     save_research(user_query, answer)#python will save the research question and the answer also
 
@@ -326,6 +313,37 @@ if not search_failed:
         for source in sources:
             print(f"[{source['id']}] {source['title']}")
             print(source['url'])
+    return {
+        "answer":answer,
+        "sources":sources
+    }
+           
+
+def main():
+    print("1. New Research")
+    print("2. Search Previous Searches")
+
+    choice = input("Choose an option: ")
+
+    if choice == "2":
+        keyword = input("Enter a keyword to search your history: ")
+        results = search_research(keyword)
+
+        for record in results:
+            print("\nResearch ID:", record[0])
+            print("Question:", record[1])
+            print("Answer:", record[2])
+
+        if not results:
+            print("No previous research found.")
+
+    else:
+        user_query = input("What would you like to research? ")
+        run_research(user_query)
+
+
+if __name__ == "__main__":
+    main()         #Only execute the terminal menu when main.py is run directly.
 
 
 # function_name = "multiply"
