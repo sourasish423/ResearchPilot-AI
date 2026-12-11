@@ -188,6 +188,7 @@ def run_research(user_query):
 
     #execute each requested tool
     sources = []
+    print("Sources list initialized:", sources)
     search_failed = False
     while response.message.tool_calls:#Check whether Llama has requested a tool.
 
