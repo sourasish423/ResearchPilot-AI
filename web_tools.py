@@ -5,57 +5,30 @@ import time
 
 def web_search(query: str):
 
-    try:
-        with DDGS() as ddgs:
+    # Try the search up to 3 times
+    for attempt in range(1, 4):
 
-            for attempt in range(3):
-
-                try:
-                    results = list(ddgs.text(
+        try:
+            with DDGS() as ddgs:
+                results = list(
+                    ddgs.text(
                         query,
                         max_results=5,
                         backend="auto"
-                    ))
+                    )
+                )
 
-                    for result in results:
-                        try:
-                            result["href"] = ddgs._expand_proxy_url(
-                                result["href"]
-                            )
-                        except Exception:
-                            pass
+            if results:
+                print(f"Search successful on attempt {attempt}")
+                return results
 
-                    if results:
-                        return results
+            print(f"No results on attempt {attempt}")
 
-                except Exception:
-                    pass
+        except Exception as e:
+            print(f"Search attempt {attempt} failed: {e}")
 
-                time.sleep(2)
+        # Wait before trying again
+        if attempt < 3:
+            time.sleep(2)
 
-            # Final attempt using Bing
-            try:
-                results = list(ddgs.text(
-                    query,
-                    max_results=5,
-                    backend="bing"
-                ))
-
-                for result in results:
-                    try:
-                        result["href"] = ddgs._expand_proxy_url(
-                            result["href"]
-                        )
-                    except Exception:
-                        pass
-
-                if results:
-                    return results
-
-            except Exception as e:
-                return [{"error": f"Search failed: {e}"}]
-
-            return [{"error": "No search results after retries."}]
-
-    except Exception as e:
-        return [{"error": f"Search failed: {e}"}]
+    return [{"error": "Search failed after 3 attempts."}]

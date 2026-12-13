@@ -38,6 +38,7 @@ def get_research():
     cursor.execute("SELECT * FROM research")
 
     records=cursor.fetchall()
+    print("Total records retrieved:", len(records))
     connection.close()
 
     return records

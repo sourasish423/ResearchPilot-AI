@@ -29,7 +29,12 @@ def normalize_url(url):
     return normalized
 
 def is_valid_url(url):
-    blocked_extensions = (#blocked_extensions stores file extensions we don't want to read as webpages.
+    parsed = urlparse(url)
+
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return False
+
+    blocked_extensions = (
         ".pdf",
         ".jpg",
         ".jpeg",
@@ -39,10 +44,10 @@ def is_valid_url(url):
         ".docx"
     )
 
-    if url.lower().endswith(blocked_extensions):
-        return False #tells Python the URL is unsuitable.
+    if parsed.path.lower().endswith(blocked_extensions):
+        return False
 
-    return True #tells Python the URL is suitable.
+    return True#tells Python the URL is suitable.
 
 
 def is_relevant_result(search_result, query):
@@ -118,7 +123,7 @@ tools = [
         
 
 ]
-
+research_tools = [tools[2]]
 def run_research(user_query):
     messages = [
         {
@@ -149,7 +154,7 @@ def run_research(user_query):
     response = chat(
         model="llama3.2",
         messages=messages,
-        tools=tools
+        tools=research_tools
     )
 
 
@@ -190,6 +195,7 @@ def run_research(user_query):
     sources = []
     print("Sources list initialized:", sources)
     search_failed = False
+    search_performed=False
     while response.message.tool_calls:#Check whether Llama has requested a tool.
 
         messages.append(response.message)
@@ -199,7 +205,20 @@ def run_research(user_query):
             print("Tool requested:", tool_call.function.name)
             print("Arguments:", tool_call.function.arguments)
 
-            result = execute_tool(tool_call)
+            if tool_call.function.name == "web_search":
+            
+
+                if search_performed:
+                    print("Search already performed. Skipping another search.")
+                    result = [{"error": "A web search has already been performed for this question."}]
+
+                else:
+                    search_performed = True
+                    result = execute_tool(tool_call)
+
+            else:
+                result = execute_tool(tool_call)
+
             print("Actual search result:", result)
             
             if tool_call.function.name == "web_search":
@@ -257,8 +276,7 @@ def run_research(user_query):
                     
                     source_id = len(sources) + 1#If one source has already been stored, the next ID becomes 2.
                     messages.append({
-                        "role": "tool",
-                        "tool_name": "read_webpage",
+                        "role": "user",
                         "content": (
                             f"Source ID: [{source_id}]\n"
                             f"Source: {article_title}\n"
@@ -275,15 +293,33 @@ def run_research(user_query):
                         "url": article_url
                     })
                                 
-
+                if not sources:
+                    print("No webpages could be retrieved. Research cancelled.")
+                    search_failed = True
+                    break
         if search_failed:
             break
 
-                
+        messages.append({
+            "role": "user",
+            "content": (
+                f"Now answer my original research question: {user_query}\n\n"
+                "Answer this exact question directly. "
+                "Compare the relevant points in a clear structure. "
+                "Use only facts explicitly supported by the retrieved webpages. "
+                "Cite every factual claim using the correct source ID, such as [1]. "
+                "Do not invent facts, prices, model names, or capabilities. "
+                "Do not create unrelated FAQs. "
+                "If the sources do not support a claim, leave it out."
+            )
+        })
+
+
+        active_tools = []       
         response = chat(
         model="llama3.2",
         messages=messages,
-        tools=tools
+        tools=active_tools
         )
 
     if search_failed:
