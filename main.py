@@ -130,20 +130,24 @@ def run_research(user_query):
 
             "role": "system",
             "content": (
+
                 "You are an evidence-based research assistant. "
-                "Answer ONLY using information explicitly stated in the "
-                "retrieved webpage content provided in this conversation. "
-                "Treat retrieved webpage content as your only factual evidence. "
-                "Do not use your pre-trained knowledge to fill in missing facts. "
-                "If the retrieved sources do not contain the answer, say "
-                "'The retrieved sources do not provide this information.' "
-                "Every factual claim must include an inline citation using "
-                "the source IDs, such as [1] or [2]. "
-                "Only cite source IDs that were actually provided. "
-                "Do not invent facts or citations. "
+                "Answer the user's original question directly. "
+                "Use only the retrieved webpage content provided in this conversation "
+                "as factual evidence. "
+                "Do not use pretrained knowledge to fill gaps. "
+                "Adapt your answer structure to the question. "
+                "For comparisons, compare relevant points. "
+                "For explanations, explain the topic clearly. "
+                "Every factual claim must have an inline citation "
+                "using the correct source ID, such as [1]. "
+                "Only cite sources that support the claim. "
+                "Never invent facts, model names, prices, dates, or citations. "
+                "If the sources do not provide enough information, say so. "
                 "If sources conflict, explain the conflict. "
-                "Do not generate a Sources list or URLs; Python will attach them."
+                "Do not generate a separate Sources list or URLs."
             )
+            
         },
         {
             "role": "user",
@@ -230,7 +234,7 @@ def run_research(user_query):
             messages.append({
                 "role": "tool",
                 "tool_name": tool_call.function.name,
-                "content": str(result)
+                "content": "Search completed. Retrieved webpage content will be provided separately."
             })
 
             if tool_call.function.name == "web_search":
@@ -303,14 +307,15 @@ def run_research(user_query):
         messages.append({
             "role": "user",
             "content": (
-                f"Now answer my original research question: {user_query}\n\n"
-                "Answer this exact question directly. "
-                "Compare the relevant points in a clear structure. "
-                "Use only facts explicitly supported by the retrieved webpages. "
-                "Cite every factual claim using the correct source ID, such as [1]. "
-                "Do not invent facts, prices, model names, or capabilities. "
-                "Do not create unrelated FAQs. "
-                "If the sources do not support a claim, leave it out."
+
+                f"Original research question: {user_query}\n\n"
+                "Answer this question directly and clearly. "
+                "Use the retrieved webpages as your evidence. "
+                "Support factual claims with accurate source citations. "
+                "Do not make unsupported assumptions. "
+                "Do not invent information. "
+                "If the evidence is insufficient, clearly explain what is missing. "
+                "Use headings or bullet points when they improve readability."
             )
         })
 
@@ -329,18 +334,32 @@ def run_research(user_query):
             "sources":sources
         }
     answer = response.message.content
-    save_research(user_query, answer)#python will save the research question and the answer also
 
-    cited_ids=set(re.findall(r"\[(\d+)\]",answer)) #extract ids from llama's answer 
-    cited_ids={int(i) for i in cited_ids}#converting those id's into integer
+    cited_ids = {
+        int(i) for i in re.findall(r"\[(\d+)\]", answer)
+    }
 
-    available_ids={source["id"] for source in sources}#ids which python provides
+    available_ids = {
+        source["id"] for source in sources
+    }
 
-    invalid_ids=cited_ids-available_ids
+    invalid_ids = cited_ids - available_ids
 
-    if invalid_ids:
-        print("Warning :Invalid citations",invalid_ids)
+    if not cited_ids or invalid_ids:
+        print("Citation validation failed.")
 
+        if invalid_ids:
+            print("Invalid citation IDs:", invalid_ids)
+
+        return {
+            "answer": (
+                "Research could not produce a properly cited answer. "
+                "Please try again."
+            ),
+            "sources": sources
+        }
+
+    save_research(user_query, answer)
 
     print(answer)
 
